@@ -448,17 +448,28 @@ export default function App() {
           )}
 
           {/* STEP 7: 自由記述 */}
-          {step === 7 && (
-            <div className="space-y-6">
-              <div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-700 text-slate-300">任意</span>
-                <h2 className="text-xl font-bold mt-2">ご要望やこだわりのイメージ</h2>
-                <p className="text-sm text-slate-400 mt-1">気になっている点やご質問があればご自由にご記入ください。</p>
-              </div>
+       {step === 7 && (
+         <div className="space-y-6">
+           <div>
+             <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-700 text-slate-300">任意</span>
+             <h2 className="text-xl font-bold mt-2">ご要望やこだわりのイメージ</h2>
 
-              <textarea
-                rows={4}
-                placeholder="例：細身のシルエットにしたい、軽めの生地を希望、予算〇〇万円程度で検討中"
+             {/* 変更箇所ここから：注意書きを目立たせるデザインに */}
+             <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+               <p className="text-sm font-bold text-amber-300">💡 30分単位でのご予約について</p>
+               <p className="text-xs text-slate-300 mt-1">
+                 システムの都合上、次のカレンダー画面では「2時間刻み（10:00, 12:00…）」で表示されます。
+                 「14:30〜」など間の時間をご希望の場合は、一番近い時間枠でご予約いただき、こちらの欄に<strong className="text-amber-300">「〇時〇分開始希望」</strong>とご記入ください。
+               </p>
+             </div>
+
+             <p className="text-sm text-slate-400 mt-3">その他、気になっている点やご質問があればご自由にご記入ください。</p>
+             {/* 変更箇所ここまで */}
+           </div>
+
+           <textarea
+             rows={4}
+             placeholder="例：14:30開始希望です。細身のシルエットにしたい、予算〇〇万円程度で検討中"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-4 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
