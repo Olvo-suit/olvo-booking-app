@@ -1,8 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Phone, Calendar, ChevronDown, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
+import { Phone, Calendar, ChevronRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
 
 export default function App() {
-  // 回答データの状態管理
+  // URLパラメータから「予約後の詳細アンケート画面」かどうかを判定
+  const [isSurveyMode, setIsSurveyMode] = useState(false);
+
+  // 1段階目（予約前）：お名前
+  const [userName, setUserName] = useState('');
+  const [isRedirecting, setIsRedirecting] = useState(false);
+
+  // 2段階目（予約後）：詳細ヒアリング回答データ
   const [purpose, setPurpose] = useState('');
   const [items, setItems] = useState<string[]>([]);
   const [topSize, setTopSize] = useState('');
@@ -10,26 +17,35 @@ export default function App() {
   const [scene, setScene] = useState<string[]>([]);
   const [dateStr, setDateStr] = useState('');
   const [requests, setRequests] = useState('');
-  const [userName, setUserName] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmittingSurvey, setIsSubmittingSurvey] = useState(false);
+  const [isSurveyCompleted, setIsSurveyCompleted] = useState(false);
 
-  // 各セクションの表示制御（ホワッと展開）
+  // アコーディオン展開制御
   const [showItems, setShowItems] = useState(false);
   const [showSizes, setShowSizes] = useState(false);
-  const [showScene, setShowScene] = useState(false);
-  const [showDate, setShowDate] = useState(false);
-  const [showRequests, setShowRequests] = useState(false);
-  const [showName, setShowName] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
-  // スムーズスクロール用の参照
   const itemsRef = useRef<HTMLDivElement>(null);
   const sizesRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<HTMLDivElement>(null);
-  const dateRef = useRef<HTMLDivElement>(null);
-  const requestsRef = useRef<HTMLDivElement>(null);
-  const nameRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
 
-  // 選択肢データ
+  // 本番用Calendly URL
+  const calendlyBaseUrl = 'https://calendly.com/contact-olvo-suit/order';
+  // ★既存のGAS URLがある場合は '' の中に貼り付けてください
+  const gasUrl = '';
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('step') === 'survey') {
+      setIsSurveyMode(true);
+    }
+    // 予約前に入力したお名前を自動復元
+    const savedName = localStorage.getItem('olvo_temp_name');
+    if (savedName) {
+      setUserName(savedName);
+    }
+  }, []);
+
   const purposes = [
     'オーダーをご希望',
     'お打合せを経て、良いものがあればオーダーしたい',
@@ -48,20 +64,26 @@ export default function App() {
     'カジュアル・私服',
   ];
 
-  // 本番用Calendly URL
-  const calendlyBaseUrl = 'https://calendly.com/contact-olvo-suit/order';
-
-  // ★既存のコードにGoogle Apps ScriptのURLがある場合は、下の '' の中に貼り付けてください
-  const gasUrl = '';
-
-  // 次の質問へ滑らかにスクロールする関数
   const scrollToRef = (ref: React.RefObject<HTMLDivElement>) => {
     setTimeout(() => {
       ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
   };
 
-  // 1. 目的の選択
+  // 【フェーズ1】お名前を保存してCalendlyへ即移動
+  const handleGoToCalendar = () => {
+    const trimmedName = userName.trim();
+    if (!trimmedName) {
+      alert('お名前を入力してください。');
+      return;
+    }
+    setIsRedirecting(true);
+    localStorage.setItem('olvo_temp_name', trimmedName);
+    const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}`;
+    window.location.href = redirectUrl;
+  };
+
+  // 【フェーズ2】アンケート操作ハンドラー
   const handlePurposeSelect = (p: string) => {
     setPurpose(p);
     if (!showItems) {
@@ -70,7 +92,6 @@ export default function App() {
     }
   };
 
-  // 2. アイテムの選択（複数可・初回選択時のみ次へスクロール）
   const handleItemToggle = (key: string) => {
     setItems((prev) =>
       prev.includes(key) ? prev.filter((i) => i !== key) : [...prev, key]
@@ -81,50 +102,26 @@ export default function App() {
     }
   };
 
-  // 3. 上衣・下衣サイズの選択監視（両方選ばれたら自動で次を表示）
   useEffect(() => {
-    if (topSize && bottomSize && !showScene) {
-      setShowScene(true);
-      scrollToRef(sceneRef);
+    if (topSize && bottomSize && !showDetails) {
+      setShowDetails(true);
+      scrollToRef(detailsRef);
     }
-  }, [topSize, bottomSize, showScene]);
+  }, [topSize, bottomSize, showDetails]);
 
-  // 4. シーンの選択（複数可）
   const handleSceneToggle = (s: string) => {
     setScene((prev) =>
       prev.includes(s) ? prev.filter((i) => i !== s) : [...prev, s]
     );
   };
 
-  // 任意項目の「次へ進む」ハンドラー
-  const handleSceneNext = () => {
-    setShowDate(true);
-    scrollToRef(dateRef);
-  };
+  // 【フェーズ2】詳細ヒアリングの送信
+  const handleSurveySubmit = async () => {
+    setIsSubmittingSurvey(true);
 
-  const handleDateNext = () => {
-    setShowRequests(true);
-    scrollToRef(requestsRef);
-  };
-
-  const handleRequestsNext = () => {
-    setShowName(true);
-    scrollToRef(nameRef);
-  };
-
-  // 最終送信＆Calendlyへ遷移
-  const handleSubmit = async () => {
-    const trimmedName = userName.trim();
-    if (!trimmedName) {
-      alert('お名前を入力してください。');
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    // GAS URLが設定されている場合はスプレッドシートへ保存
     if (gasUrl) {
       const payload = {
+        userName: userName.trim() || '予約済み顧客',
         purpose,
         items: items.join(', '),
         topSize,
@@ -132,7 +129,6 @@ export default function App() {
         scene: scene.join(', '),
         dateStr,
         requests,
-        userName: trimmedName,
         timestamp: new Date().toISOString(),
       };
       try {
@@ -143,13 +139,15 @@ export default function App() {
           body: JSON.stringify(payload),
         });
       } catch (e) {
-        console.error('保存エラー:', e);
+        console.error('送信エラー:', e);
       }
     }
 
-    // お名前を引き継いでCalendlyの予約画面へ移動
-    const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}`;
-    window.location.href = redirectUrl;
+    setTimeout(() => {
+      setIsSubmittingSurvey(false);
+      setIsSurveyCompleted(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 600);
   };
 
   return (
@@ -162,395 +160,350 @@ export default function App() {
           </div>
           <div>
             <h1 className="font-bold text-base tracking-wider text-white">紳士服オルボ</h1>
-            <p className="text-[11px] text-slate-400 -mt-0.5">ご来店予約・事前ヒアリング</p>
+            <p className="text-[11px] text-slate-400 -mt-0.5">
+              {isSurveyMode ? '事前ヒアリングシート' : 'ご来店予約'}
+            </p>
           </div>
         </div>
       </header>
 
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-6">
-        {/* お電話でのご予約案内 */}
-        <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
-          <div className="flex items-center space-x-2 text-[#d4a862] mb-2">
-            <Phone className="w-4 h-4" />
-            <h2 className="font-bold text-sm tracking-wide">お電話でのご予約・ご相談</h2>
-          </div>
-          <p className="text-xs text-slate-300 mb-3.5 leading-relaxed">
-            お急ぎの場合や、スタッフに直接相談しながらご予約されたい方は、下記の番号をタップしてお電話ください。
-          </p>
-          <a
-            href="tel:06-6385-1231"
-            className="w-full bg-[#1e273b] hover:bg-[#27334d] active:scale-[0.99] text-white font-bold py-3.5 rounded-xl flex items-center justify-center space-x-2.5 transition-all border border-slate-700 shadow-sm"
-          >
-            <Phone className="w-4 h-4 text-[#d4a862]" />
-            <span className="text-lg tracking-widest">06-6385-1231</span>
-          </a>
-        </section>
+        {/* ====================================================
+            フェーズ1：通常アクセス時（お名前入力 → 即カレンダー）
+           ==================================================== */}
+        {!isSurveyMode && (
+          <>
+            {/* お電話案内 */}
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
+              <div className="flex items-center space-x-2 text-[#d4a862] mb-2">
+                <Phone className="w-4 h-4" />
+                <h2 className="font-bold text-sm tracking-wide">お電話でのご予約・ご相談</h2>
+              </div>
+              <p className="text-xs text-slate-300 mb-3.5 leading-relaxed">
+                お急ぎの場合や、スタッフに直接相談しながらご予約されたい方は、下記の番号をタップしてお電話ください。
+              </p>
+              <a
+                href="tel:06-6385-1231"
+                className="w-full bg-[#1e273b] hover:bg-[#27334d] active:scale-[0.99] text-white font-bold py-3.5 rounded-xl flex items-center justify-center space-x-2.5 transition-all border border-slate-700 shadow-sm"
+              >
+                <Phone className="w-4 h-4 text-[#d4a862]" />
+                <span className="text-lg tracking-widest">06-6385-1231</span>
+              </a>
+            </section>
 
-        {/* WEB予約セクション見出し */}
-        <div className="pt-2 px-1">
-          <div className="flex items-center space-x-2 border-b border-slate-800 pb-2.5">
-            <Calendar className="w-5 h-5 text-[#d4a862]" />
-            <h2 className="font-bold text-base tracking-wide">WEBからのご来店予約</h2>
-          </div>
-          <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-            項目を選択すると次の質問が表示されます。回答後、ご希望の日時をお選びいただけます。
-          </p>
-        </div>
+            {/* WEB予約（最短2ステップ） */}
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-6 shadow-xl border-t-4 border-t-[#9e7b47]">
+              <div className="flex items-center space-x-2 mb-3">
+                <Calendar className="w-5 h-5 text-[#d4a862]" />
+                <h2 className="font-bold text-base tracking-wide text-white">WEBからのご来店予約</h2>
+              </div>
+              <p className="text-xs text-slate-300 mb-5 leading-relaxed">
+                まずはご希望の日時を確保いたします。お名前をご入力のうえ、空き時間選択カレンダーへお進みください。
+              </p>
 
-        {/* 1. ご来店の目的 */}
-        <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
-          <div className="mb-3">
-            <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-              必須
-            </span>
-            <h3 className="font-bold text-base text-white">目的に合わせてお時間をセットいたします</h3>
-            <p className="text-xs text-slate-400 mt-1">ご該当する項目をお選びください。</p>
-          </div>
-          <div className="space-y-2.5 mt-4">
-            {purposes.map((p) => {
-              const isSelected = purpose === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => handlePurposeSelect(p)}
-                  className={`w-full text-left p-4 rounded-xl border text-sm transition-all flex justify-between items-center ${
-                    isSelected
-                      ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium shadow-sm'
-                      : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
-                  }`}
-                >
-                  <span className="pr-3 leading-snug">{p}</span>
-                  {isSelected ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#d4a862] shrink-0" />
-                  ) : (
-                    <div className="w-5 h-5 rounded-full border border-slate-600 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 2. ご希望のアイテム */}
-        {showItems && (
-          <section
-            ref={itemsRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
-          >
-            <div className="mb-4">
-              <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                必須（複数選択可）
-              </span>
-              <h3 className="font-bold text-base text-white">ご希望のアイテムをお選びください</h3>
-            </div>
-
-            <div className="space-y-5">
-              <div>
-                <p className="text-xs font-bold text-[#d4a862] mb-2.5">メンズ</p>
-                <div className="space-y-2">
-                  {mensItems.map((item) => {
-                    const key = `メンズ：${item}`;
-                    const isSelected = items.includes(key);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => handleItemToggle(key)}
-                        className={`w-full p-3.5 rounded-xl border text-sm text-left transition-all flex justify-between items-center ${
-                          isSelected
-                            ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
-                            : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
-                        }`}
-                      >
-                        <span>{item}</span>
-                        {isSelected && <CheckCircle2 className="w-4 h-4 text-[#d4a862]" />}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="mb-5">
+                <label className="block text-xs font-bold text-slate-300 mb-2">
+                  お名前（フルネーム） <span className="text-[#d4a862]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="例：オルボ 太郎"
+                  className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
+                />
               </div>
 
-              <div>
-                <p className="text-xs font-bold text-[#d4a862] mb-2.5">レディース</p>
-                <div className="space-y-2">
-                  {ladiesItems.map((item) => {
-                    const key = `レディース：${item}`;
-                    const isSelected = items.includes(key);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => handleItemToggle(key)}
-                        className={`w-full p-3.5 rounded-xl border text-sm text-left transition-all flex justify-between items-center ${
-                          isSelected
-                            ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
-                            : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
-                        }`}
-                      >
-                        <span>{item}</span>
-                        {isSelected && <CheckCircle2 className="w-4 h-4 text-[#d4a862]" />}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="bg-[#0f1420] rounded-xl p-3.5 mb-6 text-xs text-slate-400 leading-relaxed border border-slate-800 flex items-start space-x-2.5">
+                <Clock className="w-4 h-4 text-[#d4a862] shrink-0 mt-0.5" />
+                <span>
+                  日時選択後、ご希望のアイテムやサイズなどを簡単にお伺いする画面へご案内いたします。
+                </span>
               </div>
-            </div>
-          </section>
+
+              <button
+                type="button"
+                onClick={handleGoToCalendar}
+                disabled={!userName.trim() || isRedirecting}
+                className={`w-full font-bold py-4 rounded-xl flex items-center justify-center transition-all text-base ${
+                  userName.trim() && !isRedirecting
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/60'
+                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <span>{isRedirecting ? 'カレンダーへ移動中...' : 'カレンダーで日時を選ぶ'}</span>
+                {!isRedirecting && <ChevronRight className="w-5 h-5 ml-1" />}
+              </button>
+            </section>
+          </>
         )}
 
-        {/* 3. 普段お召しのサイズ（号数）の目安 */}
-        {showSizes && (
-          <section
-            ref={sizesRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
-          >
-            <div className="mb-4">
-              <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                必須
-              </span>
-              <h3 className="font-bold text-base text-white">普段お召しのサイズ（号数）の目安</h3>
-              <p className="text-xs text-slate-400 mt-1">上衣・下衣それぞれお選びください。</p>
-            </div>
+        {/* ====================================================
+            フェーズ2：予約完了後の詳細ヒアリング画面 (?step=survey)
+           ==================================================== */}
+        {isSurveyMode && !isSurveyCompleted && (
+          <>
+            {/* 予約完了の御礼メッセージ */}
+            <section className="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-5 shadow-lg">
+              <div className="flex items-center space-x-2 text-emerald-400 mb-1.5">
+                <CheckCircle2 className="w-5 h-5" />
+                <h2 className="font-bold text-base text-white">日時のご予約ありがとうございます！</h2>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {userName ? `${userName}様、` : ''}ご来店当日によりスムーズで的確なご提案ができるよう、よろしければ以下の詳細をお伺いできますでしょうか？（所要時間：約1分）
+              </p>
+            </section>
 
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs font-bold text-slate-300 mb-2">【上衣サイズ】</p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {sizes.map((s) => (
+            {/* 1. ご来店の目的 */}
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
+              <div className="mb-3">
+                <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                  STEP 1
+                </span>
+                <h3 className="font-bold text-base text-white">本日のご来店目的をお選びください</h3>
+              </div>
+              <div className="space-y-2.5 mt-3">
+                {purposes.map((p) => {
+                  const isSelected = purpose === p;
+                  return (
                     <button
-                      key={`top-${s}`}
+                      key={p}
                       type="button"
-                      onClick={() => setTopSize(s)}
-                      className={`p-3 rounded-xl border text-xs text-center transition-all ${
-                        topSize === s
-                          ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-bold'
+                      onClick={() => handlePurposeSelect(p)}
+                      className={`w-full text-left p-3.5 rounded-xl border text-sm transition-all flex justify-between items-center ${
+                        isSelected
+                          ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
                           : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
                       }`}
                     >
-                      {s}
+                      <span className="pr-3">{p}</span>
+                      {isSelected ? (
+                        <CheckCircle2 className="w-5 h-5 text-[#d4a862] shrink-0" />
+                      ) : (
+                        <div className="w-5 h-5 rounded-full border border-slate-600 shrink-0" />
+                      )}
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 2. ご希望のアイテム */}
+            {showItems && (
+              <section
+                ref={itemsRef}
+                className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
+              >
+                <div className="mb-4">
+                  <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    STEP 2（複数選択可）
+                  </span>
+                  <h3 className="font-bold text-base text-white">ご希望のアイテムをお選びください</h3>
                 </div>
-              </div>
 
-              <div>
-                <p className="text-xs font-bold text-slate-300 mb-2">【下衣サイズ】</p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {sizes.map((s) => (
-                    <button
-                      key={`bottom-${s}`}
-                      type="button"
-                      onClick={() => setBottomSize(s)}
-                      className={`p-3 rounded-xl border text-xs text-center transition-all ${
-                        bottomSize === s
-                          ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-bold'
-                          : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-bold text-[#d4a862] mb-2">メンズ</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {mensItems.map((item) => {
+                        const key = `メンズ：${item}`;
+                        const isSelected = items.includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleItemToggle(key)}
+                            className={`p-3 rounded-xl border text-xs text-left transition-all flex justify-between items-center ${
+                              isSelected
+                                ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
+                                : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
+                            }`}
+                          >
+                            <span>{item}</span>
+                            {isSelected && <CheckCircle2 className="w-4 h-4 text-[#d4a862]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-bold text-[#d4a862] mb-2">レディース</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ladiesItems.map((item) => {
+                        const key = `レディース：${item}`;
+                        const isSelected = items.includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleItemToggle(key)}
+                            className={`p-3 rounded-xl border text-xs text-left transition-all flex justify-between items-center ${
+                              isSelected
+                                ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
+                                : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
+                            }`}
+                          >
+                            <span>{item}</span>
+                            {isSelected && <CheckCircle2 className="w-4 h-4 text-[#d4a862]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </section>
-        )}
+              </section>
+            )}
 
-        {/* 4. ご着用シーン */}
-        {showScene && (
-          <section
-            ref={sceneRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
-          >
-            <div className="mb-4">
-              <span className="inline-block bg-slate-700 text-slate-200 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                任意（複数選択可）
-              </span>
-              <h3 className="font-bold text-base text-white">
-                主にどのようなシーンでご着用予定ですか？
-              </h3>
-            </div>
+            {/* 3. サイズの目安 */}
+            {showSizes && (
+              <section
+                ref={sizesRef}
+                className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
+              >
+                <div className="mb-4">
+                  <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    STEP 3
+                  </span>
+                  <h3 className="font-bold text-base text-white">普段お召しのサイズ（号数）の目安</h3>
+                </div>
 
-            <div className="space-y-2.5">
-              {scenes.map((s) => {
-                const isSelected = scene.includes(s);
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => handleSceneToggle(s)}
-                    className={`w-full text-left p-3.5 rounded-xl border text-sm transition-all flex justify-between items-center ${
-                      isSelected
-                        ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
-                        : 'bg-[#1a2234] border-slate-700/80 text-slate-200 hover:border-slate-500'
-                    }`}
-                  >
-                    <span>{s}</span>
-                    {isSelected && <CheckCircle2 className="w-5 h-5 text-[#d4a862]" />}
-                  </button>
-                );
-              })}
-            </div>
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-bold text-slate-300 mb-2">【上衣サイズ】</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {sizes.map((s) => (
+                        <button
+                          key={`top-${s}`}
+                          type="button"
+                          onClick={() => setTopSize(s)}
+                          className={`p-3 rounded-xl border text-xs text-center transition-all ${
+                            topSize === s
+                              ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-bold'
+                              : 'bg-[#1a2234] border-slate-700/80 text-slate-200'
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-            {!showDate && (
-              <div className="mt-5">
+                  <div>
+                    <p className="text-xs font-bold text-slate-300 mb-2">【下衣サイズ】</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {sizes.map((s) => (
+                        <button
+                          key={`bottom-${s}`}
+                          type="button"
+                          onClick={() => setBottomSize(s)}
+                          className={`p-3 rounded-xl border text-xs text-center transition-all ${
+                            bottomSize === s
+                              ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-bold'
+                              : 'bg-[#1a2234] border-slate-700/80 text-slate-200'
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 4. 任意項目まとめ＆送信ボタン */}
+            {showDetails && (
+              <section
+                ref={detailsRef}
+                className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl animate-fade-in-up space-y-5"
+              >
+                <div>
+                  <span className="inline-block bg-slate-700 text-slate-200 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    任意項目
+                  </span>
+                  <h3 className="font-bold text-base text-white">着用シーン・ご要望</h3>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-300">ご着用シーン（複数可）</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {scenes.map((s) => {
+                      const isSelected = scene.includes(s);
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => handleSceneToggle(s)}
+                          className={`p-3 rounded-xl border text-xs text-left transition-all flex justify-between items-center ${
+                            isSelected
+                              ? 'bg-[#9e7b47]/20 border-[#c99e5c] text-white font-medium'
+                              : 'bg-[#1a2234] border-slate-700/80 text-slate-200'
+                          }`}
+                        >
+                          <span>{s}</span>
+                          {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-[#d4a862]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-300">ご着用予定日</p>
+                  <input
+                    type="text"
+                    value={dateStr}
+                    onChange={(e) => setDateStr(e.target.value)}
+                    placeholder="例：10月中旬までに欲しい、11月25日の結婚式"
+                    className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-300">ご要望やこだわりのイメージ</p>
+                  <textarea
+                    value={requests}
+                    onChange={(e) => setRequests(e.target.value)}
+                    placeholder="例：細身のシルエットにしたい、予算〇〇万円程度で検討中"
+                    rows={3}
+                    className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none resize-none"
+                  />
+                </div>
+
                 <button
                   type="button"
-                  onClick={handleSceneNext}
-                  className="w-full bg-[#9e7b47] hover:bg-[#b08a52] text-white font-bold py-3.5 rounded-xl flex items-center justify-center transition-colors text-sm"
+                  onClick={handleSurveySubmit}
+                  disabled={isSubmittingSurvey}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 rounded-xl shadow-lg transition-all text-base"
                 >
-                  <span>次へ進む</span>
-                  <ChevronRight className="w-4 h-4 ml-1" />
+                  {isSubmittingSurvey ? '送信しています...' : '事前ヒアリングを送信する'}
                 </button>
-              </div>
+              </section>
             )}
-          </section>
+          </>
         )}
 
-        {/* 5. ご着用予定日 */}
-        {showDate && (
-          <section
-            ref={dateRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
-          >
-            <div className="mb-3">
-              <span className="inline-block bg-slate-700 text-slate-200 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                任意
-              </span>
-              <h3 className="font-bold text-base text-white">ご着用のご予定日はございますか？</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                「〇月頃」「〇月〇日の結婚式」などお気軽にご記入ください。
-              </p>
+        {/* ====================================================
+            フェーズ3：詳細ヒアリング送信完了画面
+           ==================================================== */}
+        {isSurveyMode && isSurveyCompleted && (
+          <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-8 text-center shadow-xl space-y-4">
+            <div className="inline-flex p-3 bg-[#9e7b47]/20 text-[#d4a862] rounded-full">
+              <Sparkles className="w-8 h-8" />
             </div>
-
-            <input
-              type="text"
-              value={dateStr}
-              onChange={(e) => setDateStr(e.target.value)}
-              placeholder="例：10月中旬までに欲しい、11月25日の結婚式"
-              className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
-            />
-
-            {!showRequests && (
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={handleDateNext}
-                  className="w-full bg-[#9e7b47] hover:bg-[#b08a52] text-white font-bold py-3.5 rounded-xl flex items-center justify-center transition-colors text-sm"
-                >
-                  <span>次へ進む</span>
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* 6. ご要望やこだわりのイメージ */}
-        {showRequests && (
-          <section
-            ref={requestsRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
-          >
-            <div className="mb-3">
-              <span className="inline-block bg-slate-700 text-slate-200 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                任意
-              </span>
-              <h3 className="font-bold text-base text-white">ご要望やこだわりのイメージ</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                その他、気になっている点やご質問があればご自由にご記入ください。
-              </p>
-            </div>
-
-            <textarea
-              value={requests}
-              onChange={(e) => setRequests(e.target.value)}
-              placeholder="例：細身のシルエットにしたい、予算〇〇万円程度で検討中"
-              rows={4}
-              className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none resize-none"
-            />
-
-            {!showName && (
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={handleRequestsNext}
-                  className="w-full bg-[#9e7b47] hover:bg-[#b08a52] text-white font-bold py-3.5 rounded-xl flex items-center justify-center transition-colors text-sm"
-                >
-                  <span>次へ進む</span>
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* 7. 最終ステップ：お名前入力＆カレンダーへ遷移 */}
-        {showName && (
-          <section
-            ref={nameRef}
-            className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl animate-fade-in-up border-t-4 border-t-[#9e7b47]"
-          >
-            <div className="mb-4">
-              <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                最終ステップ
-              </span>
-              <h3 className="font-bold text-base text-white">お名前を入力して日時選択へ</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                ご予約データ確認のため、お名前をお教えください。
-              </p>
-            </div>
-
-            <div className="mb-5">
-              <label className="block text-xs font-bold text-slate-300 mb-2">
-                お名前（フルネーム） <span className="text-[#d4a862]">*</span>
-              </label>
-              <input
-                type="text"
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                placeholder="例：オルボ 太郎"
-                className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
-              />
-            </div>
-
-            <div className="bg-[#0f1420] rounded-xl p-4 mb-6 text-xs text-slate-300 leading-relaxed border border-slate-800">
-              <p className="flex items-center text-white font-bold mb-1.5">
-                <Clock className="w-4 h-4 mr-1.5 text-[#d4a862]" />
-                この後の手順
-              </p>
-              下のボタンを押すと、ヒアリング内容が保存され、空き時間選択画面へ移動します。ご希望のご来店日時（30分単位でお選びいただけます）を選択してご予約を完了してください。
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={!userName.trim() || isSubmitting}
-              className={`w-full font-bold py-4 rounded-xl flex items-center justify-center transition-all text-base ${
-                userName.trim() && !isSubmitting
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/60'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <span>{isSubmitting ? '画面を移動しています...' : 'カレンダーで日時を選ぶ'}</span>
-              {!isSubmitting && <ChevronDown className="w-5 h-5 ml-1.5 -rotate-90" />}
-            </button>
+            <h2 className="text-lg font-bold text-white">事前ヒアリングの送信が完了しました</h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              ご回答いただきありがとうございます。いただいた内容をもとに、スタッフ一同ご来店を楽しみにお待ちしております。
+            </p>
           </section>
         )}
       </main>
 
-      {/* ホワッと表示するアニメーション定義 */}
       <style>{`
         @keyframes fadeInUp {
-          from {
-            opacity: 0;
-            transform: translateY(14px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(14px); }
+          to { opacity: 1; transform: translateY(0); }
         }
         .animate-fade-in-up {
           animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
