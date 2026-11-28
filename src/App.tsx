@@ -5,8 +5,9 @@ export default function App() {
   // URLパラメータから「予約後の詳細アンケート画面」かどうかを判定
   const [isSurveyMode, setIsSurveyMode] = useState(false);
 
-  // 1段階目（予約前）：お名前
+  // 1段階目（予約前）：お名前・お電話番号
   const [userName, setUserName] = useState('');
+  const [userPhone, setUserPhone] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
 
   // 2段階目（予約後）：詳細ヒアリング回答データ
@@ -39,11 +40,11 @@ export default function App() {
     if (params.get('step') === 'survey') {
       setIsSurveyMode(true);
     }
-    // 予約前に入力したお名前を自動復元
+    // 予約前に入力したお名前・お電話番号を自動復元
     const savedName = localStorage.getItem('olvo_temp_name');
-    if (savedName) {
-      setUserName(savedName);
-    }
+    const savedPhone = localStorage.getItem('olvo_temp_phone');
+    if (savedName) setUserName(savedName);
+    if (savedPhone) setUserPhone(savedPhone);
   }, []);
 
   const purposes = [
@@ -70,16 +71,25 @@ export default function App() {
     }, 120);
   };
 
-  // 【フェーズ1】お名前を保存してCalendlyへ即移動
+  // 【フェーズ1】お名前とお電話番号を保存してCalendlyへ即移動
   const handleGoToCalendar = () => {
     const trimmedName = userName.trim();
+    const trimmedPhone = userPhone.trim();
     if (!trimmedName) {
       alert('お名前を入力してください。');
       return;
     }
+    if (!trimmedPhone) {
+      alert('お電話番号を入力してください。');
+      return;
+    }
+
     setIsRedirecting(true);
     localStorage.setItem('olvo_temp_name', trimmedName);
-    const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}`;
+    localStorage.setItem('olvo_temp_phone', trimmedPhone);
+
+    // Calendlyへお名前（name）と1番目のカスタム質問（a1：電話番号）を引き継ぐ
+    const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}&a1=${encodeURIComponent(trimmedPhone)}`;
     window.location.href = redirectUrl;
   };
 
@@ -122,6 +132,7 @@ export default function App() {
     if (gasUrl) {
       const payload = {
         userName: userName.trim() || '予約済み顧客',
+        userPhone: userPhone.trim() || '',
         purpose,
         items: items.join(', '),
         topSize,
@@ -150,6 +161,8 @@ export default function App() {
     }, 600);
   };
 
+  const isFormReady = userName.trim().length > 0 && userPhone.trim().length > 0;
+
   return (
     <div className="min-h-screen bg-[#0c111d] text-slate-100 font-sans antialiased pb-24">
       {/* ヘッダー */}
@@ -167,54 +180,69 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-xl mx-auto px-4 pt-6 space-y-6">
+      <main className="max-w-xl mx-auto px-4 pt-5 space-y-5">
         {/* ====================================================
-            フェーズ1：通常アクセス時（お名前入力 → 即カレンダー）
+            フェーズ1：通常アクセス時（お名前＋お電話番号 → 即カレンダー）
            ==================================================== */}
         {!isSurveyMode && (
           <>
             {/* お電話案内 */}
-            <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
-              <div className="flex items-center space-x-2 text-[#d4a862] mb-2">
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-4 shadow-lg">
+              <div className="flex items-center space-x-2 text-[#d4a862] mb-1.5">
                 <Phone className="w-4 h-4" />
                 <h2 className="font-bold text-sm tracking-wide">お電話でのご予約・ご相談</h2>
               </div>
-              <p className="text-xs text-slate-300 mb-3.5 leading-relaxed">
+              <p className="text-xs text-slate-300 mb-3 leading-relaxed">
                 お急ぎの場合や、スタッフに直接相談しながらご予約されたい方は、下記の番号をタップしてお電話ください。
               </p>
               <a
                 href="tel:06-6385-1231"
-                className="w-full bg-[#1e273b] hover:bg-[#27334d] active:scale-[0.99] text-white font-bold py-3.5 rounded-xl flex items-center justify-center space-x-2.5 transition-all border border-slate-700 shadow-sm"
+                className="w-full bg-[#1e273b] hover:bg-[#27334d] active:scale-[0.99] text-white font-bold py-3 rounded-xl flex items-center justify-center space-x-2.5 transition-all border border-slate-700 shadow-sm"
               >
                 <Phone className="w-4 h-4 text-[#d4a862]" />
                 <span className="text-lg tracking-widest">06-6385-1231</span>
               </a>
             </section>
 
-            {/* WEB予約（最短2ステップ） */}
-            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-6 shadow-xl border-t-4 border-t-[#9e7b47]">
-              <div className="flex items-center space-x-2 mb-3">
+            {/* WEB予約（お名前・お電話番号入力） */}
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl border-t-4 border-t-[#9e7b47]">
+              <div className="flex items-center space-x-2 mb-2">
                 <Calendar className="w-5 h-5 text-[#d4a862]" />
                 <h2 className="font-bold text-base tracking-wide text-white">WEBからのご来店予約</h2>
               </div>
-              <p className="text-xs text-slate-300 mb-5 leading-relaxed">
-                まずはご希望の日時を確保いたします。お名前をご入力のうえ、空き時間選択カレンダーへお進みください。
+              <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+                まずはご希望の日時を確保いたします。お名前と当日ご連絡のつくお電話番号をご入力ください。
               </p>
 
-              <div className="mb-5">
-                <label className="block text-xs font-bold text-slate-300 mb-2">
-                  お名前（フルネーム） <span className="text-[#d4a862]">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={userName}
-                  onChange={(e) => setUserName(e.target.value)}
-                  placeholder="例：オルボ 太郎"
-                  className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
-                />
+              <div className="space-y-4 mb-5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                    お名前（フルネーム） <span className="text-[#d4a862]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={userName}
+                    onChange={(e) => setUserName(e.target.value)}
+                    placeholder="例：オルボ 太郎"
+                    className="w-full bg-[#1a2234] border border-slate-600 rounded-xl p-3.5 text-sm text-white placeholder-slate-400 focus:border-[#d4a862] focus:bg-[#202a40] focus:outline-none transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                    お電話番号 <span className="text-[#d4a862]">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    value={userPhone}
+                    onChange={(e) => setUserPhone(e.target.value)}
+                    placeholder="例：090-1234-5678"
+                    className="w-full bg-[#1a2234] border border-slate-600 rounded-xl p-3.5 text-sm text-white placeholder-slate-400 focus:border-[#d4a862] focus:bg-[#202a40] focus:outline-none transition-colors"
+                  />
+                </div>
               </div>
 
-              <div className="bg-[#0f1420] rounded-xl p-3.5 mb-6 text-xs text-slate-400 leading-relaxed border border-slate-800 flex items-start space-x-2.5">
+              <div className="bg-[#0f1420] rounded-xl p-3.5 mb-5 text-xs text-slate-400 leading-relaxed border border-slate-800 flex items-start space-x-2.5">
                 <Clock className="w-4 h-4 text-[#d4a862] shrink-0 mt-0.5" />
                 <span>
                   日時選択後、ご希望のアイテムやサイズなどを簡単にお伺いする画面へご案内いたします。
@@ -224,9 +252,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleGoToCalendar}
-                disabled={!userName.trim() || isRedirecting}
+                disabled={!isFormReady || isRedirecting}
                 className={`w-full font-bold py-4 rounded-xl flex items-center justify-center transition-all text-base ${
-                  userName.trim() && !isRedirecting
+                  isFormReady && !isRedirecting
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/60'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                 }`}
@@ -456,7 +484,7 @@ export default function App() {
                     value={dateStr}
                     onChange={(e) => setDateStr(e.target.value)}
                     placeholder="例：10月中旬までに欲しい、11月25日の結婚式"
-                    className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none"
+                    className="w-full bg-[#1a2234] border border-slate-600 rounded-xl p-3 text-sm text-white placeholder-slate-400 focus:border-[#d4a862] focus:outline-none"
                   />
                 </div>
 
@@ -467,7 +495,7 @@ export default function App() {
                     onChange={(e) => setRequests(e.target.value)}
                     placeholder="例：細身のシルエットにしたい、予算〇〇万円程度で検討中"
                     rows={3}
-                    className="w-full bg-[#0f1420] border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:border-[#c99e5c] focus:outline-none resize-none"
+                    className="w-full bg-[#1a2234] border border-slate-600 rounded-xl p-3 text-sm text-white placeholder-slate-400 focus:border-[#d4a862] focus:outline-none resize-none"
                   />
                 </div>
 
