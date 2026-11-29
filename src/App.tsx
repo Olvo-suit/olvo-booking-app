@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Phone, Calendar, ChevronRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { Phone, Calendar, ChevronRight, CheckCircle2, Clock, Sparkles, MessageCircle } from 'lucide-react';
 
 export default function App() {
   // URLパラメータから「予約後の詳細アンケート画面」かどうかを判定
@@ -30,8 +30,10 @@ export default function App() {
   const sizesRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
 
-  // 本番用Calendly URL
+  // 本番用Calendly URL & 公式LINE URL
   const calendlyBaseUrl = 'https://calendly.com/contact-olvo-suit/order';
+  const lineOfficialUrl = 'https://lin.ee/vasn6oU';
+
   // ★既存のGAS URLがある場合は '' の中に貼り付けてください
   const gasUrl = '';
 
@@ -40,7 +42,6 @@ export default function App() {
     if (params.get('step') === 'survey') {
       setIsSurveyMode(true);
     }
-    // 予約前に入力したお名前・お電話番号を自動復元
     const savedName = localStorage.getItem('olvo_temp_name');
     const savedPhone = localStorage.getItem('olvo_temp_phone');
     if (savedName) setUserName(savedName);
@@ -88,7 +89,6 @@ export default function App() {
     localStorage.setItem('olvo_temp_name', trimmedName);
     localStorage.setItem('olvo_temp_phone', trimmedPhone);
 
-    // Calendlyへお名前（name）と1番目のカスタム質問（a1：電話番号）を引き継ぐ
     const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}&a1=${encodeURIComponent(trimmedPhone)}`;
     window.location.href = redirectUrl;
   };
@@ -271,7 +271,6 @@ export default function App() {
            ==================================================== */}
         {isSurveyMode && !isSurveyCompleted && (
           <>
-            {/* 予約完了の御礼メッセージ */}
             <section className="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-5 shadow-lg">
               <div className="flex items-center space-x-2 text-emerald-400 mb-1.5">
                 <CheckCircle2 className="w-5 h-5" />
@@ -513,18 +512,40 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ3：詳細ヒアリング送信完了画面
+            フェーズ3：詳細ヒアリング送信完了画面 ＋ 公式LINE誘導
            ==================================================== */}
         {isSurveyMode && isSurveyCompleted && (
-          <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-8 text-center shadow-xl space-y-4">
-            <div className="inline-flex p-3 bg-[#9e7b47]/20 text-[#d4a862] rounded-full">
-              <Sparkles className="w-8 h-8" />
-            </div>
-            <h2 className="text-lg font-bold text-white">事前ヒアリングの送信が完了しました</h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              ご回答いただきありがとうございます。いただいた内容をもとに、スタッフ一同ご来店を楽しみにお待ちしております。
-            </p>
-          </section>
+          <div className="space-y-5 animate-fade-in-up">
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-7 text-center shadow-xl space-y-3">
+              <div className="inline-flex p-3 bg-[#9e7b47]/20 text-[#d4a862] rounded-full">
+                <Sparkles className="w-8 h-8" />
+              </div>
+              <h2 className="text-lg font-bold text-white">事前ヒアリングの送信が完了しました</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                ご回答いただきありがとうございます。いただいた内容をもとに、スタッフ一同ご来店を楽しみにお待ちしております。
+              </p>
+            </section>
+
+            {/* 公式LINE友だち追加カード */}
+            <section className="bg-[#151c2c] rounded-2xl border border-emerald-700/50 p-6 shadow-xl space-y-4">
+              <div className="flex items-center space-x-2 text-[#06C755]">
+                <MessageCircle className="w-5 h-5" />
+                <h3 className="font-bold text-sm text-white">当日のご連絡・仕上がり案内は公式LINEが便利です</h3>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                道に迷われた際のご連絡や、完成後のフィッティング日程のご相談など、LINEのトーク画面からお気軽にやり取りいただけます。
+              </p>
+              <a
+                href={lineOfficialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-[#06C755] hover:bg-[#05b34c] active:scale-[0.99] text-white font-bold py-4 rounded-xl flex items-center justify-center space-x-2 shadow-lg transition-all text-sm"
+              >
+                <MessageCircle className="w-5 h-5 fill-current" />
+                <span>公式LINEを友だち追加する</span>
+              </a>
+            </section>
+          </div>
         )}
       </main>
 
