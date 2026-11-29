@@ -1,14 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Phone, Calendar, ChevronRight, CheckCircle2, Clock, Sparkles, MessageCircle } from 'lucide-react';
+import { Phone, Calendar, ChevronRight, CheckCircle2, Sparkles, MessageCircle, ArrowLeft } from 'lucide-react';
+
+declare global {
+  interface Window {
+    Calendly?: {
+      initInlineWidget: (options: {
+        url: string;
+        parentElement: HTMLElement;
+        prefill?: {
+          name?: string;
+          email?: string;
+          customAnswers?: {
+            a1?: string;
+          };
+        };
+      }) => void;
+    };
+  }
+}
 
 export default function App() {
-  // URLパラメータから「予約後の詳細アンケート画面」かどうかを判定
-  const [isSurveyMode, setIsSurveyMode] = useState(false);
+  // 画面ステップ管理: 'entry'（名前・電話） -> 'calendar'（埋め込みカレンダー） -> 'survey'（詳細ヒアリング） -> 'completed'（完了・LINE）
+  const [step, setStep] = useState<'entry' | 'calendar' | 'survey' | 'completed'>('entry');
 
   // 1段階目（予約前）：お名前・お電話番号
   const [userName, setUserName] = useState('');
   const [userPhone, setUserPhone] = useState('');
-  const [isRedirecting, setIsRedirecting] = useState(false);
 
   // 2段階目（予約後）：詳細ヒアリング回答データ
   const [purpose, setPurpose] = useState('');
@@ -19,13 +36,13 @@ export default function App() {
   const [dateStr, setDateStr] = useState('');
   const [requests, setRequests] = useState('');
   const [isSubmittingSurvey, setIsSubmittingSurvey] = useState(false);
-  const [isSurveyCompleted, setIsSurveyCompleted] = useState(false);
 
   // アコーディオン展開制御
   const [showItems, setShowItems] = useState(false);
   const [showSizes, setShowSizes] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
+  const calendarContainerRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
   const sizesRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
@@ -37,16 +54,65 @@ export default function App() {
   // ★既存のGAS URLがある場合は '' の中に貼り付けてください
   const gasUrl = '';
 
+  // 初回読み込み時にURLパラメータと保存済みデータをチェック
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('step') === 'survey') {
-      setIsSurveyMode(true);
+      setStep('survey');
     }
     const savedName = localStorage.getItem('olvo_temp_name');
     const savedPhone = localStorage.getItem('olvo_temp_phone');
     if (savedName) setUserName(savedName);
     if (savedPhone) setUserPhone(savedPhone);
+
+    // Calendly埋め込み用スクリプトの読み込み
+    if (!document.getElementById('calendly-widget-script')) {
+      const script = document.createElement('script');
+      script.id = 'calendly-widget-script';
+      script.src = 'https://assets.calendly.com/assets/external/widget.js';
+      script.async = true;
+      document.body.appendChild(script);
+    }
   }, []);
+
+  // Calendlyの予約完了イベントをリアルタイム監視（完了瞬間に詳細ヒアリングへ自動切り替え）
+  useEffect(() => {
+    const handleCalendlyMessage = (e: MessageEvent) => {
+      if (e.data && e.data.event === 'calendly.event_scheduled') {
+        setStep('survey');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('message', handleCalendlyMessage);
+    return () => window.removeEventListener('message', handleCalendlyMessage);
+  }, []);
+
+  // 'calendar' ステップに切り替わったら枠内にCalendlyを描画
+  useEffect(() => {
+    if (step === 'calendar' && calendarContainerRef.current) {
+      calendarContainerRef.current.innerHTML = '';
+      // ダークネイビーの枠に馴染むよう背景色パラメータを付与
+      const embedUrl = `${calendlyBaseUrl}?hide_landing_page_details=1&hide_gdpr_banner=1&background_color=151c2c&text_color=f1f5f9&primary_color=d4a862`;
+
+      const initWidget = () => {
+        if (window.Calendly && calendarContainerRef.current) {
+          window.Calendly.initInlineWidget({
+            url: embedUrl,
+            parentElement: calendarContainerRef.current,
+            prefill: {
+              name: userName.trim(),
+              customAnswers: {
+                a1: userPhone.trim(),
+              },
+            },
+          });
+        } else {
+          setTimeout(initWidget, 150);
+        }
+      };
+      initWidget();
+    }
+  }, [step, userName, userPhone]);
 
   const purposes = [
     'オーダーをご希望',
@@ -72,8 +138,8 @@ export default function App() {
     }, 120);
   };
 
-  // 【フェーズ1】お名前とお電話番号を保存してCalendlyへ即移動
-  const handleGoToCalendar = () => {
+  // 【フェーズ1】お名前とお電話番号を保存してインラインカレンダーを表示
+  const handleShowCalendar = () => {
     const trimmedName = userName.trim();
     const trimmedPhone = userPhone.trim();
     if (!trimmedName) {
@@ -84,13 +150,10 @@ export default function App() {
       alert('お電話番号を入力してください。');
       return;
     }
-
-    setIsRedirecting(true);
     localStorage.setItem('olvo_temp_name', trimmedName);
     localStorage.setItem('olvo_temp_phone', trimmedPhone);
-
-    const redirectUrl = `${calendlyBaseUrl}?name=${encodeURIComponent(trimmedName)}&a1=${encodeURIComponent(trimmedPhone)}`;
-    window.location.href = redirectUrl;
+    setStep('calendar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // 【フェーズ2】アンケート操作ハンドラー
@@ -156,7 +219,7 @@ export default function App() {
 
     setTimeout(() => {
       setIsSubmittingSurvey(false);
-      setIsSurveyCompleted(true);
+      setStep('completed');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }, 600);
   };
@@ -167,24 +230,37 @@ export default function App() {
     <div className="min-h-screen bg-[#0c111d] text-slate-100 font-sans antialiased pb-24">
       {/* ヘッダー */}
       <header className="bg-[#111827]/95 backdrop-blur border-b border-slate-800 sticky top-0 z-40 px-4 py-3.5 shadow-md">
-        <div className="max-w-xl mx-auto flex items-center space-x-3">
-          <div className="bg-[#9e7b47] text-white w-8 h-8 rounded-lg flex items-center justify-center font-bold text-base shadow-inner">
-            O
+        <div className="max-w-xl mx-auto flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="bg-[#9e7b47] text-white w-8 h-8 rounded-lg flex items-center justify-center font-bold text-base shadow-inner">
+              O
+            </div>
+            <div>
+              <h1 className="font-bold text-base tracking-wider text-white">紳士服オルボ</h1>
+              <p className="text-[11px] text-slate-400 -mt-0.5">
+                {step === 'survey' ? '事前ヒアリングシート' : 'ご来店予約'}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-bold text-base tracking-wider text-white">紳士服オルボ</h1>
-            <p className="text-[11px] text-slate-400 -mt-0.5">
-              {isSurveyMode ? '事前ヒアリングシート' : 'ご来店予約'}
-            </p>
-          </div>
+
+          {step === 'calendar' && (
+            <button
+              type="button"
+              onClick={() => setStep('entry')}
+              className="text-xs text-slate-300 hover:text-white flex items-center space-x-1 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>入力へ戻る</span>
+            </button>
+          )}
         </div>
       </header>
 
       <main className="max-w-xl mx-auto px-4 pt-5 space-y-5">
         {/* ====================================================
-            フェーズ1：通常アクセス時（お名前＋お電話番号 → 即カレンダー）
+            フェーズ1-A：お名前・お電話番号の入力画面
            ==================================================== */}
-        {!isSurveyMode && (
+        {step === 'entry' && (
           <>
             {/* お電話案内 */}
             <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-4 shadow-lg">
@@ -214,7 +290,7 @@ export default function App() {
                 まずはご希望の日時を確保いたします。お名前と当日ご連絡のつくお電話番号をご入力ください。
               </p>
 
-              <div className="space-y-4 mb-5">
+              <div className="space-y-4 mb-6">
                 <div>
                   <label className="block text-xs font-bold text-slate-200 mb-1.5">
                     お名前（フルネーム） <span className="text-[#d4a862]">*</span>
@@ -242,35 +318,51 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-[#0f1420] rounded-xl p-3.5 mb-5 text-xs text-slate-400 leading-relaxed border border-slate-800 flex items-start space-x-2.5">
-                <Clock className="w-4 h-4 text-[#d4a862] shrink-0 mt-0.5" />
-                <span>
-                  日時選択後、ご希望のアイテムやサイズなどを簡単にお伺いする画面へご案内いたします。
-                </span>
-              </div>
-
               <button
                 type="button"
-                onClick={handleGoToCalendar}
-                disabled={!isFormReady || isRedirecting}
+                onClick={handleShowCalendar}
+                disabled={!isFormReady}
                 className={`w-full font-bold py-4 rounded-xl flex items-center justify-center transition-all text-base ${
-                  isFormReady && !isRedirecting
+                  isFormReady
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/60'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                 }`}
               >
-                <span>{isRedirecting ? 'カレンダーへ移動中...' : 'カレンダーで日時を選ぶ'}</span>
-                {!isRedirecting && <ChevronRight className="w-5 h-5 ml-1" />}
+                <span>空き日時を選択する</span>
+                <ChevronRight className="w-5 h-5 ml-1" />
               </button>
             </section>
           </>
         )}
 
         {/* ====================================================
-            フェーズ2：予約完了後の詳細ヒアリング画面 (?step=survey)
+            フェーズ1-B：サイト内埋め込みカレンダー（画面遷移なし）
            ==================================================== */}
-        {isSurveyMode && !isSurveyCompleted && (
-          <>
+        {step === 'calendar' && (
+          <section className="bg-[#151c2c] rounded-2xl border border-slate-700 overflow-hidden shadow-xl border-t-4 border-t-[#9e7b47] animate-fade-in-up">
+            <div className="p-4 border-b border-slate-800 bg-[#1a2234]/60">
+              <p className="text-xs font-bold text-[#d4a862]">
+                {userName} 様のご来店日時選択
+              </p>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
+                ご希望の日付・時間（2時間枠）を選択し、確認メール送付先のメールアドレスをご入力のうえ確定してください。
+              </p>
+            </div>
+
+            {/* Calendlyインライン埋め込み枠（ダークテーマ配色適用） */}
+            <div
+              ref={calendarContainerRef}
+              className="w-full"
+              style={{ minWidth: '300px', height: '660px' }}
+            />
+          </section>
+        )}
+
+        {/* ====================================================
+            フェーズ2：予約完了直後の詳細ヒアリング画面
+           ==================================================== */}
+        {step === 'survey' && (
+          <div className="space-y-5 animate-fade-in-up">
             <section className="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-5 shadow-lg">
               <div className="flex items-center space-x-2 text-emerald-400 mb-1.5">
                 <CheckCircle2 className="w-5 h-5" />
@@ -508,13 +600,13 @@ export default function App() {
                 </button>
               </section>
             )}
-          </>
+          </div>
         )}
 
         {/* ====================================================
             フェーズ3：詳細ヒアリング送信完了画面 ＋ 公式LINE誘導
            ==================================================== */}
-        {isSurveyMode && isSurveyCompleted && (
+        {step === 'completed' && (
           <div className="space-y-5 animate-fade-in-up">
             <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-7 text-center shadow-xl space-y-3">
               <div className="inline-flex p-3 bg-[#9e7b47]/20 text-[#d4a862] rounded-full">
