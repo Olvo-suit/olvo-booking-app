@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Phone, Calendar, ChevronRight, CheckCircle2, Sparkles, MessageCircle, ArrowLeft } from 'lucide-react';
+import { Phone, Calendar, ChevronRight, CheckCircle2, Sparkles, MessageCircle, ArrowLeft, Scissors, ShoppingBag } from 'lucide-react';
 
 declare global {
   interface Window {
@@ -20,14 +20,17 @@ declare global {
 }
 
 export default function App() {
-  // 画面ステップ管理: 'entry'（名前・電話） -> 'calendar'（埋め込みカレンダー） -> 'survey'（詳細ヒアリング） -> 'completed'（完了・LINE）
+  // 画面ステップ管理: 'entry'（メニュー・名前・電話） -> 'calendar'（埋め込みカレンダー） -> 'survey'（詳細ヒアリング） -> 'completed'（完了・LINE）
   const [step, setStep] = useState<'entry' | 'calendar' | 'survey' | 'completed'>('entry');
+
+  // 来店コース選択: 'order'（新規オーダー120分） | 'fitting'（お受け取り15分）
+  const [bookingType, setBookingType] = useState<'order' | 'fitting'>('order');
 
   // 1段階目（予約前）：お名前・お電話番号
   const [userName, setUserName] = useState('');
   const [userPhone, setUserPhone] = useState('');
 
-  // 2段階目（予約後）：詳細ヒアリング回答データ
+  // 2段階目（予約後・オーダー時のみ）：詳細ヒアリング回答データ
   const [purpose, setPurpose] = useState('');
   const [items, setItems] = useState<string[]>([]);
   const [topSize, setTopSize] = useState('');
@@ -47,8 +50,9 @@ export default function App() {
   const sizesRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
 
-  // 本番用Calendly URL & 公式LINE URL
-  const calendlyBaseUrl = 'https://calendly.com/contact-olvo-suit/order';
+  // 本番用Calendly URL（120分オーダー枠 & 15分お受け取り枠） & 公式LINE URL
+  const calendlyOrderUrl = 'https://calendly.com/contact-olvo-suit/order';
+  const calendlyFittingUrl = 'https://calendly.com/contact-olvo-suit/fitting';
   const lineOfficialUrl = 'https://lin.ee/vasn6oU';
 
   // ★既存のGAS URLがある場合は '' の中に貼り付けてください
@@ -58,6 +62,9 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('step') === 'survey') {
       setStep('survey');
+    }
+    if (params.get('type') === 'fitting') {
+      setBookingType('fitting');
     }
     const savedName = localStorage.getItem('olvo_temp_name');
     const savedPhone = localStorage.getItem('olvo_temp_phone');
@@ -73,23 +80,30 @@ export default function App() {
     }
   }, []);
 
-  // Calendlyの予約完了イベントを監視
+  // Calendlyの予約完了イベントを監視（コースに応じて次の画面を自動分岐）
   useEffect(() => {
     const handleCalendlyMessage = (e: MessageEvent) => {
       if (e.data && e.data.event === 'calendly.event_scheduled') {
-        setStep('survey');
+        if (bookingType === 'fitting') {
+          // お受け取り（15分）の場合は事前ヒアリングをスキップして完了画面へ
+          setStep('completed');
+        } else {
+          // オーダー（120分）の場合は任意の事前ヒアリング画面へ
+          setStep('survey');
+        }
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     };
     window.addEventListener('message', handleCalendlyMessage);
     return () => window.removeEventListener('message', handleCalendlyMessage);
-  }, []);
+  }, [bookingType]);
 
   // 'calendar' ステップに切り替わったら枠内にCalendlyを描画
   useEffect(() => {
     if (step === 'calendar' && calendarContainerRef.current) {
       calendarContainerRef.current.innerHTML = '';
-      const embedUrl = `${calendlyBaseUrl}?hide_landing_page_details=1&hide_gdpr_banner=1&background_color=151c2c&text_color=f1f5f9&primary_color=d4a862`;
+      const targetBaseUrl = bookingType === 'fitting' ? calendlyFittingUrl : calendlyOrderUrl;
+      const embedUrl = `${targetBaseUrl}?hide_landing_page_details=1&hide_gdpr_banner=1&background_color=151c2c&text_color=f1f5f9&primary_color=d4a862`;
 
       const initWidget = () => {
         if (window.Calendly && calendarContainerRef.current) {
@@ -109,7 +123,7 @@ export default function App() {
       };
       initWidget();
     }
-  }, [step, userName, userPhone]);
+  }, [step, bookingType, userName, userPhone]);
 
   const purposes = [
     'オーダーをご希望',
@@ -255,7 +269,7 @@ export default function App() {
 
       <main className="max-w-xl mx-auto px-4 pt-5 space-y-5">
         {/* ====================================================
-            フェーズ1-A：お名前・お電話番号の入力画面
+            フェーズ1-A：メニュー選択（120分 / 15分）＋お名前・お電話番号
            ==================================================== */}
         {step === 'entry' && (
           <>
@@ -277,20 +291,98 @@ export default function App() {
               </a>
             </section>
 
-            {/* WEB予約（お名前・お電話番号入力） */}
-            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl border-t-4 border-t-[#9e7b47]">
-              <div className="flex items-center space-x-2 mb-2">
-                <Calendar className="w-5 h-5 text-[#d4a862]" />
-                <h2 className="font-bold text-base tracking-wide text-white">WEBからのご来店予約</h2>
+            {/* WEB予約（2分岐選択 ＋ お名前・お電話番号入力） */}
+            <section className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl border-t-4 border-t-[#9e7b47] space-y-5">
+              <div>
+                <div className="flex items-center space-x-2 mb-1.5">
+                  <Calendar className="w-5 h-5 text-[#d4a862]" />
+                  <h2 className="font-bold text-base tracking-wide text-white">WEBからのご来店予約</h2>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  ご希望のご来店内容をお選びのうえ、お名前と当日ご連絡のつくお電話番号をご入力ください。
+                </p>
               </div>
-              <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-                まずはご希望の日時を確保いたします。お名前と当日ご連絡のつくお電話番号をご入力ください。
-              </p>
 
-              <div className="space-y-4 mb-6">
+              {/* 1. ご来店メニューの2択 */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold text-slate-200">
+                  1. ご来店の目的をお選びください <span className="text-[#d4a862]">*</span>
+                </label>
+
+                <div className="grid grid-cols-1 gap-2.5">
+                  {/* コースA：新規オーダー・ご相談（120分） */}
+                  <button
+                    type="button"
+                    onClick={() => setBookingType('order')}
+                    className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between ${
+                      bookingType === 'order'
+                        ? 'bg-[#9e7b47]/20 border-[#d4a862] shadow-md'
+                        : 'bg-[#1a2234] border-slate-700/80 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="flex items-start space-x-3">
+                      <div className={`p-2 rounded-lg mt-0.5 ${bookingType === 'order' ? 'bg-[#9e7b47] text-white' : 'bg-slate-800 text-slate-400'}`}>
+                        <Scissors className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-sm text-white">オーダーのご相談・お仕立て</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-[#d4a862] border border-[#9e7b47]/40">
+                            約120分
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 mt-1">
+                          新規オーダー・生地選び・採寸・お打ち合わせ
+                        </p>
+                      </div>
+                    </div>
+                    {bookingType === 'order' ? (
+                      <CheckCircle2 className="w-5 h-5 text-[#d4a862] shrink-0 ml-2" />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full border border-slate-600 shrink-0 ml-2" />
+                    )}
+                  </button>
+
+                  {/* コースB：完成品のお受け取り・フィッティング（15分） */}
+                  <button
+                    type="button"
+                    onClick={() => setBookingType('fitting')}
+                    className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between ${
+                      bookingType === 'fitting'
+                        ? 'bg-[#9e7b47]/20 border-[#d4a862] shadow-md'
+                        : 'bg-[#1a2234] border-slate-700/80 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="flex items-start space-x-3">
+                      <div className={`p-2 rounded-lg mt-0.5 ${bookingType === 'fitting' ? 'bg-[#9e7b47] text-white' : 'bg-slate-800 text-slate-400'}`}>
+                        <ShoppingBag className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-sm text-white">完成品のお受け取り・フィッティング</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-[#d4a862] border border-[#9e7b47]/40">
+                            約15分
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 mt-1">
+                          仕上がり商品のご試着・最終確認・お渡し
+                        </p>
+                      </div>
+                    </div>
+                    {bookingType === 'fitting' ? (
+                      <CheckCircle2 className="w-5 h-5 text-[#d4a862] shrink-0 ml-2" />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full border border-slate-600 shrink-0 ml-2" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. お客様情報の入力 */}
+              <div className="space-y-4 pt-1">
                 <div>
                   <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                    お名前（フルネーム） <span className="text-[#d4a862]">*</span>
+                    2. お名前（フルネーム） <span className="text-[#d4a862]">*</span>
                   </label>
                   <input
                     type="text"
@@ -303,7 +395,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                    お電話番号 <span className="text-[#d4a862]">*</span>
+                    3. お電話番号 <span className="text-[#d4a862]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -333,16 +425,21 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ1-B：サイト内埋め込みカレンダー
+            フェーズ1-B：サイト内埋め込みカレンダー（120分 or 15分）
            ==================================================== */}
         {step === 'calendar' && (
           <section className="bg-[#151c2c] rounded-2xl border border-slate-700 overflow-hidden shadow-xl border-t-4 border-t-[#9e7b47] animate-fade-in-up">
             <div className="p-4 border-b border-slate-800 bg-[#1a2234]/60">
-              <p className="text-xs font-bold text-[#d4a862]">
-                {userName} 様のご来店日時選択
-              </p>
-              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                ご希望の日付・時間（2時間枠）を選択し、確認メール送付先のメールアドレスをご入力のうえ確定してください。
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-[#d4a862]">
+                  {userName} 様のご来店日時選択
+                </p>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600">
+                  {bookingType === 'fitting' ? 'お受け取り（約15分枠）' : 'オーダー（約120分枠）'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                ご希望の日付・時間を選択し、確認メール送付先のメールアドレスをご入力のうえ確定してください。
               </p>
             </div>
 
@@ -355,11 +452,10 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ2：予約完了直後の詳細ヒアリング画面（任意）
+            フェーズ2：予約完了直後の詳細ヒアリング画面（オーダー時のみ・任意）
            ==================================================== */}
         {step === 'survey' && (
           <div className="space-y-5 animate-fade-in-up">
-            {/* 予約確定の御礼＆「回答は任意です」の丁寧な案内カード */}
             <section className="bg-gradient-to-b from-[#132524] to-[#131b26] border border-emerald-600/40 rounded-2xl p-5 shadow-xl space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2 text-emerald-400">
@@ -385,7 +481,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 回答せずに完了画面（公式LINE案内）へ進むスキップボタン */}
               <div className="pt-1">
                 <button
                   type="button"
@@ -401,7 +496,7 @@ export default function App() {
               </div>
             </section>
 
-            {/* 1. ご来店の目的（任意バッジ） */}
+            {/* 1. ご来店の目的 */}
             <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
               <div className="mb-3">
                 <span className="inline-block bg-slate-800 text-[#d4a862] border border-[#9e7b47]/50 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
@@ -435,7 +530,7 @@ export default function App() {
               </div>
             </section>
 
-            {/* 2. ご希望のアイテム（任意バッジ） */}
+            {/* 2. ご希望のアイテム */}
             {showItems && (
               <section
                 ref={itemsRef}
@@ -502,7 +597,7 @@ export default function App() {
               </section>
             )}
 
-            {/* 3. サイズの目安（任意バッジ） */}
+            {/* 3. サイズの目安 */}
             {showSizes && (
               <section
                 ref={sizesRef}
