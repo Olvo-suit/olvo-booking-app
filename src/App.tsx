@@ -54,7 +54,6 @@ export default function App() {
   // ★既存のGAS URLがある場合は '' の中に貼り付けてください
   const gasUrl = '';
 
-  // 初回読み込み時にURLパラメータと保存済みデータをチェック
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('step') === 'survey') {
@@ -65,7 +64,6 @@ export default function App() {
     if (savedName) setUserName(savedName);
     if (savedPhone) setUserPhone(savedPhone);
 
-    // Calendly埋め込み用スクリプトの読み込み
     if (!document.getElementById('calendly-widget-script')) {
       const script = document.createElement('script');
       script.id = 'calendly-widget-script';
@@ -75,7 +73,7 @@ export default function App() {
     }
   }, []);
 
-  // Calendlyの予約完了イベントをリアルタイム監視（完了瞬間に詳細ヒアリングへ自動切り替え）
+  // Calendlyの予約完了イベントを監視
   useEffect(() => {
     const handleCalendlyMessage = (e: MessageEvent) => {
       if (e.data && e.data.event === 'calendly.event_scheduled') {
@@ -91,7 +89,6 @@ export default function App() {
   useEffect(() => {
     if (step === 'calendar' && calendarContainerRef.current) {
       calendarContainerRef.current.innerHTML = '';
-      // ダークネイビーの枠に馴染むよう背景色パラメータを付与
       const embedUrl = `${calendlyBaseUrl}?hide_landing_page_details=1&hide_gdpr_banner=1&background_color=151c2c&text_color=f1f5f9&primary_color=d4a862`;
 
       const initWidget = () => {
@@ -238,7 +235,7 @@ export default function App() {
             <div>
               <h1 className="font-bold text-base tracking-wider text-white">紳士服オルボ</h1>
               <p className="text-[11px] text-slate-400 -mt-0.5">
-                {step === 'survey' ? '事前ヒアリングシート' : 'ご来店予約'}
+                {step === 'survey' ? '事前ヒアリング（任意）' : 'ご来店予約'}
               </p>
             </div>
           </div>
@@ -336,7 +333,7 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ1-B：サイト内埋め込みカレンダー（画面遷移なし）
+            フェーズ1-B：サイト内埋め込みカレンダー
            ==================================================== */}
         {step === 'calendar' && (
           <section className="bg-[#151c2c] rounded-2xl border border-slate-700 overflow-hidden shadow-xl border-t-4 border-t-[#9e7b47] animate-fade-in-up">
@@ -349,7 +346,6 @@ export default function App() {
               </p>
             </div>
 
-            {/* Calendlyインライン埋め込み枠（ダークテーマ配色適用） */}
             <div
               ref={calendarContainerRef}
               className="w-full"
@@ -359,25 +355,57 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ2：予約完了直後の詳細ヒアリング画面
+            フェーズ2：予約完了直後の詳細ヒアリング画面（任意）
            ==================================================== */}
         {step === 'survey' && (
           <div className="space-y-5 animate-fade-in-up">
-            <section className="bg-emerald-950/40 border border-emerald-700/50 rounded-2xl p-5 shadow-lg">
-              <div className="flex items-center space-x-2 text-emerald-400 mb-1.5">
-                <CheckCircle2 className="w-5 h-5" />
-                <h2 className="font-bold text-base text-white">日時のご予約ありがとうございます！</h2>
+            {/* 予約確定の御礼＆「回答は任意です」の丁寧な案内カード */}
+            <section className="bg-gradient-to-b from-[#132524] to-[#131b26] border border-emerald-600/40 rounded-2xl p-5 shadow-xl space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2 text-emerald-400">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" />
+                  <h2 className="font-bold text-base text-white">日時のご予約が確定いたしました</h2>
+                </div>
+                <span className="text-[10px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 shrink-0">
+                  予約完了
+                </span>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                {userName ? `${userName}様、` : ''}ご来店当日によりスムーズで的確なご提案ができるよう、よろしければ以下の詳細をお伺いできますでしょうか？（所要時間：約1分）
-              </p>
+
+              <div className="text-xs text-slate-200 leading-relaxed space-y-2 pt-1">
+                <p>
+                  {userName ? `${userName}様、` : ''}この度はご予約いただき誠にありがとうございます。確認メールをお送りいたしましたのでご確認ください。
+                </p>
+                <div className="bg-[#0d131c]/80 border border-slate-700/70 rounded-xl p-3.5 text-slate-300 space-y-1.5">
+                  <p className="font-bold text-[#d4a862] flex items-center space-x-1.5">
+                    <span>【任意】事前ヒアリングについて</span>
+                  </p>
+                  <p className="leading-relaxed">
+                    下記のご質問は<span className="text-white font-semibold underline decoration-[#d4a862]/60 underline-offset-4">すべて任意</span>です。当日店頭にてじっくりお伺いいたしますので、事前のご回答は不要でございます。もしよろしければ、お時間のある際にご協力いただけますと幸いです（所要時間：約1分）。
+                  </p>
+                </div>
+              </div>
+
+              {/* 回答せずに完了画面（公式LINE案内）へ進むスキップボタン */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('completed');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#1a2436]/90 hover:bg-[#223047] border border-slate-600/80 text-xs text-slate-200 font-medium flex items-center justify-center space-x-1.5 transition-colors"
+                >
+                  <span>回答せずに完了画面（公式LINE案内）へ進む</span>
+                  <ChevronRight className="w-4 h-4 text-[#d4a862]" />
+                </button>
+              </div>
             </section>
 
-            {/* 1. ご来店の目的 */}
+            {/* 1. ご来店の目的（任意バッジ） */}
             <section className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg">
               <div className="mb-3">
-                <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                  STEP 1
+                <span className="inline-block bg-slate-800 text-[#d4a862] border border-[#9e7b47]/50 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                  任意 1 / 3
                 </span>
                 <h3 className="font-bold text-base text-white">本日のご来店目的をお選びください</h3>
               </div>
@@ -407,15 +435,15 @@ export default function App() {
               </div>
             </section>
 
-            {/* 2. ご希望のアイテム */}
+            {/* 2. ご希望のアイテム（任意バッジ） */}
             {showItems && (
               <section
                 ref={itemsRef}
                 className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
               >
                 <div className="mb-4">
-                  <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                    STEP 2（複数選択可）
+                  <span className="inline-block bg-slate-800 text-[#d4a862] border border-[#9e7b47]/50 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    任意 2 / 3（複数選択可）
                   </span>
                   <h3 className="font-bold text-base text-white">ご希望のアイテムをお選びください</h3>
                 </div>
@@ -474,15 +502,15 @@ export default function App() {
               </section>
             )}
 
-            {/* 3. サイズの目安 */}
+            {/* 3. サイズの目安（任意バッジ） */}
             {showSizes && (
               <section
                 ref={sizesRef}
                 className="bg-[#151c2c] rounded-2xl border border-slate-800 p-5 shadow-lg animate-fade-in-up"
               >
                 <div className="mb-4">
-                  <span className="inline-block bg-[#9e7b47] text-white text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                    STEP 3
+                  <span className="inline-block bg-slate-800 text-[#d4a862] border border-[#9e7b47]/50 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    任意 3 / 3
                   </span>
                   <h3 className="font-bold text-base text-white">普段お召しのサイズ（号数）の目安</h3>
                 </div>
@@ -538,8 +566,8 @@ export default function App() {
                 className="bg-[#151c2c] rounded-2xl border border-slate-700 p-5 shadow-xl animate-fade-in-up space-y-5"
               >
                 <div>
-                  <span className="inline-block bg-slate-700 text-slate-200 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
-                    任意項目
+                  <span className="inline-block bg-slate-800 text-[#d4a862] border border-[#9e7b47]/50 text-[10px] font-bold px-2.5 py-0.5 rounded mb-2">
+                    任意・補足メモ
                   </span>
                   <h3 className="font-bold text-base text-white">着用シーン・ご要望</h3>
                 </div>
@@ -604,7 +632,7 @@ export default function App() {
         )}
 
         {/* ====================================================
-            フェーズ3：詳細ヒアリング送信完了画面 ＋ 公式LINE誘導
+            フェーズ3：完了画面 ＋ 公式LINE誘導
            ==================================================== */}
         {step === 'completed' && (
           <div className="space-y-5 animate-fade-in-up">
@@ -612,9 +640,9 @@ export default function App() {
               <div className="inline-flex p-3 bg-[#9e7b47]/20 text-[#d4a862] rounded-full">
                 <Sparkles className="w-8 h-8" />
               </div>
-              <h2 className="text-lg font-bold text-white">事前ヒアリングの送信が完了しました</h2>
+              <h2 className="text-lg font-bold text-white">ご予約のお手続きが完了いたしました</h2>
               <p className="text-xs text-slate-300 leading-relaxed">
-                ご回答いただきありがとうございます。いただいた内容をもとに、スタッフ一同ご来店を楽しみにお待ちしております。
+                スタッフ一同、{userName ? `${userName}様の` : ''}ご来店を心より楽しみにお待ちしております。
               </p>
             </section>
 
